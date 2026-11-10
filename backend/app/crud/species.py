@@ -1,6 +1,7 @@
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from ..models.species import Species
+from ..models.specimen_species import SpecimenSpecies
 from ..schemas.species import SpeciesCreate, SpeciesUpdate
 from typing import Optional, List
 
@@ -72,7 +73,21 @@ def get_or_create_species_by_name(db: Session, name: str) -> tuple[Species, bool
     return sp, True
 
 
-def search_species(db: Session, q: str = "", skip: int = 0, limit: int = 20) -> List[Species]:
+def _order(db: Session, query, sort: str):
+    """'usage' puts the taxa recorded on the most tubes first (ties alphabetical), so the
+    ones most likely to be picked again are at the top; 'name' is plain alphabetical."""
+    if sort == "usage":
+        uses = (
+            db.query(SpecimenSpecies.species_id.label("sid"), func.count().label("n"))
+            .group_by(SpecimenSpecies.species_id)
+            .subquery()
+        )
+        query = query.outerjoin(uses, uses.c.sid == Species.id)
+        return query.order_by(func.coalesce(uses.c.n, 0).desc(), Species.scientific_name)
+    return query.order_by(Species.scientific_name)
+
+
+def search_species(db: Session, q: str = "", skip: int = 0, limit: int = 20, sort: str = "name") -> List[Species]:
     query = db.query(Species)
     if q:
         like = f"%{q}%"
@@ -83,11 +98,11 @@ def search_species(db: Session, q: str = "", skip: int = 0, limit: int = 20) -> 
             Species.family.ilike(like) |
             Species.order_name.ilike(like)
         )
-    return query.order_by(Species.scientific_name).offset(skip).limit(limit).all()
+    return _order(db, query, sort).offset(skip).limit(limit).all()
 
 
-def get_all_species(db: Session, skip: int = 0, limit: int = 100) -> List[Species]:
-    return db.query(Species).order_by(Species.scientific_name).offset(skip).limit(limit).all()
+def get_all_species(db: Session, skip: int = 0, limit: int = 100, sort: str = "name") -> List[Species]:
+    return _order(db, db.query(Species), sort).offset(skip).limit(limit).all()
 
 
 def count_species(db: Session) -> int:

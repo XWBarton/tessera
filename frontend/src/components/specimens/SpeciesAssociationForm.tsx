@@ -23,7 +23,7 @@ interface Props {
 
 export default function SpeciesAssociationForm({ value = [], onChange }: Props) {
   const [searchQuery, setSearchQuery] = useState('')
-  const { data: speciesList, isFetching } = useSpecies(searchQuery || undefined)
+  const { data: speciesList, isFetching } = useSpecies(searchQuery || undefined, 'usage')
   const { data: lifeStageOpts } = useLookupOptions('life_stage')
   const { data: sexOpts } = useLookupOptions('sex')
   const lifeStageOptions = (lifeStageOpts ?? []).map((o) => ({ value: o.value, label: o.value }))

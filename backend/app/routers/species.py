@@ -27,12 +27,13 @@ def list_species(
     q: Optional[str] = None,
     skip: int = 0,
     limit: int = 50,
+    sort: Literal["name", "usage"] = "name",
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
     if q is not None:
-        return search_species(db, q, skip, limit)
-    return get_all_species(db, skip, limit)
+        return search_species(db, q, skip, limit, sort)
+    return get_all_species(db, skip, limit, sort)
 
 
 @router.post("/", response_model=SpeciesRead)

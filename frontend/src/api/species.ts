@@ -2,9 +2,10 @@ import apiClient from './client'
 import type { Species } from '../types'
 import type { TaxonValues } from '../components/species/TaxonForm'
 
-export const getSpecies = async (q?: string): Promise<Species[]> => {
+/** sort 'usage' = taxa recorded on the most tubes first; default alphabetical. */
+export const getSpecies = async (q?: string, sort: 'name' | 'usage' = 'name'): Promise<Species[]> => {
   const { data } = await apiClient.get<Species[]>('/species/', {
-    params: q !== undefined ? { q } : {},
+    params: { ...(q !== undefined ? { q } : {}), ...(sort !== 'name' ? { sort } : {}) },
   })
   return data
 }
