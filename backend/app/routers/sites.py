@@ -44,7 +44,7 @@ router = APIRouter(prefix="/sites", tags=["sites"])
 def list_sites(
     q: Optional[str] = None,
     skip: int = 0,
-    limit: int = 200,
+    limit: Optional[int] = None,  # None = every site; a cap here silently hid sites late in the alphabet
     project_id: Optional[int] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),

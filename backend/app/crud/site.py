@@ -36,7 +36,7 @@ def _site_visible(site: Site, user: "User") -> bool:
     return len(accessible) > 0
 
 
-def get_all_sites(db: Session, skip: int = 0, limit: int = 200, project_id: Optional[int] = None, user: Optional["User"] = None) -> List[Site]:
+def get_all_sites(db: Session, skip: int = 0, limit: Optional[int] = None, project_id: Optional[int] = None, user: Optional["User"] = None) -> List[Site]:
     q = db.query(Site)
     if project_id is not None:
         q = q.filter(Site.projects.any(id=project_id))
@@ -46,7 +46,7 @@ def get_all_sites(db: Session, skip: int = 0, limit: int = 200, project_id: Opti
     return sites
 
 
-def search_sites(db: Session, q: str, skip: int = 0, limit: int = 50, project_id: Optional[int] = None, user: Optional["User"] = None) -> List[Site]:
+def search_sites(db: Session, q: str, skip: int = 0, limit: Optional[int] = 50, project_id: Optional[int] = None, user: Optional["User"] = None) -> List[Site]:
     query = (
         db.query(Site)
         .filter(Site.name.ilike(f"%{q}%") | Site.description.ilike(f"%{q}%"))
