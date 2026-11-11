@@ -10,6 +10,7 @@ import type { SiteNode } from '../utils/siteTree'
 import type { TreeProps } from 'antd'
 import BoundaryEditor from '../components/sites/BoundaryEditor'
 import SitesOverviewMap from '../components/sites/SitesOverviewMap'
+import DuplicateCompareMap from '../components/sites/DuplicateCompareMap'
 import { boundaryAreaHa, formatHa } from '../utils/geo'
 import { downloadSiteExport } from '../api/sites'
 import type { SiteBoundary } from '../types'
@@ -65,6 +66,7 @@ function SiteForm({ onFinish, loading, initialValues, editingId, defaultParentId
 
   const [boundary, setBoundary] = useState<SiteBoundary | null>(initialValues?.boundary ?? null)
   const [boundaryOpen, setBoundaryOpen] = useState(false)
+  const [compareOpen, setCompareOpen] = useState(false)
 
   const name = Form.useWatch('name', form) as string | undefined
   const levelValue = Form.useWatch('level', form) as string | undefined
@@ -281,8 +283,24 @@ function SiteForm({ onFinish, loading, initialValues, editingId, defaultParentId
               ))}
             </ul>
           }
+          action={
+            <Button size="small" icon={<EnvironmentOutlined />} onClick={() => setCompareOpen(true)}>
+              View on map
+            </Button>
+          }
         />
       )}
+      <DuplicateCompareMap
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        proposedName={name?.trim() ?? ''}
+        proposed={
+          boundary || (lat != null && lon != null)
+            ? { lat: lat ?? 0, lon: lon ?? 0, radius_m: radius, boundary } // a boundary is drawn as-is, the point is unused
+            : null
+        }
+        matches={matches ?? []}
+      />
       <Form.Item>
         <Space>
           <Button type="primary" htmlType="submit" loading={loading}>
