@@ -131,6 +131,8 @@ class SpecimenRead(SpecimenBase):
 
 
 class SpecimenDetail(SpecimenRead):
+    # Individuals matching the list's species-level filters (list endpoint only)
+    matching_count: Optional[int] = None
     project: Optional[ProjectRead] = None
     additional_projects: List[ProjectRead] = []
     collector: Optional[UserRead] = None

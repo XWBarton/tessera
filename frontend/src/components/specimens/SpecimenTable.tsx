@@ -1,6 +1,7 @@
 import { Table, Tag, Button, Space, Tooltip } from 'antd'
 import { EyeOutlined, EditOutlined, LockOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
+import type { SortOrder } from 'antd/es/table/interface'
 import type { Specimen, SpecimenList } from '../../types'
 
 const CONFIDENCE_COLORS: Record<string, string> = {
@@ -17,6 +18,11 @@ interface Props {
   onSelectionChange: (ids: number[]) => void
   currentPage: number
   pageSize: number
+  sortBy?: string
+  sortDir?: string
+  onSortChange?: (sortBy: string, sortDir: 'asc' | 'desc') => void
+  /** Species/genus/stage/sex/confidence filters are active, so the count column means "matching" */
+  speciesFiltered?: boolean
 }
 
 export default function SpecimenTable({
@@ -26,14 +32,22 @@ export default function SpecimenTable({
   onSelectionChange,
   currentPage,
   pageSize,
+  sortBy,
+  sortDir,
+  onSortChange,
+  speciesFiltered,
 }: Props) {
   const navigate = useNavigate()
+  const sortOrderFor = (key: string): SortOrder =>
+    sortBy === key ? (sortDir === 'asc' ? 'ascend' : 'descend') : null
 
   const columns = [
     {
       title: 'Code',
       dataIndex: 'specimen_code',
       key: 'specimen_code',
+      sorter: true,
+      sortOrder: sortOrderFor('specimen_code'),
       render: (c: string, r: Specimen) =>
         r.restricted ? (
           <Space size={4}>
@@ -58,6 +72,8 @@ export default function SpecimenTable({
     {
       title: 'Date',
       key: 'collection_date',
+      sorter: true,
+      sortOrder: sortOrderFor('collection_date'),
       render: (_: unknown, r: Specimen) => {
         if (r.restricted) return <Tooltip title="Access restricted"><span style={{ color: '#bbb' }}>—</span></Tooltip>
         if (!r.collection_date) return '—'
@@ -101,6 +117,27 @@ export default function SpecimenTable({
       },
     },
     {
+      title: (
+        <Tooltip
+          title={
+            speciesFiltered
+              ? 'Individuals in the tube matching the species, life stage, sex and confidence filters'
+              : 'Individuals in the tube across all species'
+          }
+        >
+          {speciesFiltered ? 'Matching' : 'Individuals'}
+        </Tooltip>
+      ),
+      key: 'matching_count',
+      align: 'right' as const,
+      width: 110,
+      sorter: true,
+      sortDirections: ['descend', 'ascend'] as SortOrder[],
+      sortOrder: sortOrderFor('matching_count'),
+      render: (_: unknown, r: Specimen) =>
+        r.restricted || r.matching_count == null ? '—' : r.matching_count,
+    },
+    {
       title: 'Storage',
       key: 'storage',
       render: (_: unknown, r: Specimen) => {
@@ -141,6 +178,12 @@ export default function SpecimenTable({
       columns={columns}
       rowKey="id"
       loading={loading}
+      onChange={(_pagination, _filters, sorter) => {
+        if (!onSortChange || Array.isArray(sorter)) return
+        // Clearing a column's sort falls back to newest first
+        if (!sorter.order || !sorter.columnKey) onSortChange('created_at', 'desc')
+        else onSortChange(String(sorter.columnKey), sorter.order === 'ascend' ? 'asc' : 'desc')
+      }}
       rowSelection={{
         type: 'checkbox',
         onChange: (_, rows) => onSelectionChange(rows.map((r) => r.id)),

@@ -150,6 +150,8 @@ export interface Specimen {
   species_associations: SpecimenSpecies[]
   storage_tray?: StorageTray
   restricted?: boolean
+  /** Individuals matching the list's species-level filters (tube list only) */
+  matching_count?: number
 }
 
 export interface SpecimenList {
@@ -350,6 +352,8 @@ export interface SpecimenFilters {
   project_id?: number
   collector_id?: number
   species_id?: number
+  genus?: string
+  family?: string
   confidence?: string
   life_stage?: string
   sex?: string

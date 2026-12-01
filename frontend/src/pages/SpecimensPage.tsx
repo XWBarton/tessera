@@ -90,6 +90,15 @@ export default function SpecimensPage() {
         loading={isLoading}
         onPageChange={handlePageChange}
         onSelectionChange={setSelectedIds}
+        sortBy={filters.sort_by}
+        sortDir={filters.sort_dir}
+        onSortChange={(sort_by, sort_dir) =>
+          setFilters((prev) => ({ ...prev, sort_by, sort_dir, skip: 0 }))
+        }
+        speciesFiltered={
+          !!(filters.species_id || filters.genus || filters.family || filters.life_stage ||
+            filters.sex || filters.confidence)
+        }
         currentPage={Math.floor((filters.skip || 0) / (filters.limit || 50)) + 1}
         pageSize={filters.limit || 50}
       />

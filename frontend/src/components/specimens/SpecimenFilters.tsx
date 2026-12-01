@@ -6,6 +6,7 @@ import { useSpecies } from '../../hooks/useSpecies'
 import { useLookupOptions } from '../../hooks/useLookups'
 import type { SpecimenFilters } from '../../types'
 import dayjs from 'dayjs'
+import { useMemo } from 'react'
 
 interface Props {
   onFiltersChange: (filters: Partial<SpecimenFilters>) => void
@@ -24,12 +25,43 @@ export default function SpecimenFilters({ onFiltersChange }: Props) {
   const { data: lifeStageOpts } = useLookupOptions('life_stage')
   const { data: sexOpts } = useLookupOptions('sex')
 
+  // One picker for a single taxon or a whole genus/family. Values are
+  // "id:<n>", "genus:<name>" or "family:<name>".
+  const taxonOptions = useMemo(() => {
+    if (!species) return []
+    const genera = [...new Set(species.map((s) => s.genus).filter(Boolean) as string[])].sort()
+    const families = [...new Set(species.map((s) => s.family).filter(Boolean) as string[])].sort()
+    return [
+      {
+        label: 'Genus (all species)',
+        options: genera.map((g) => ({ value: `genus:${g}`, label: `${g} (all)` })),
+      },
+      ...(families.length
+        ? [{
+            label: 'Family (all species)',
+            options: families.map((f) => ({ value: `family:${f}`, label: `${f} (all)` })),
+          }]
+        : []),
+      {
+        label: 'Taxon',
+        options: [...species]
+          .sort((a, b) => a.scientific_name.localeCompare(b.scientific_name))
+          .map((s) => ({ value: `id:${s.id}`, label: s.scientific_name })),
+      },
+    ]
+  }, [species])
+
   const handleFinish = (values: Record<string, unknown>) => {
     const dateRange = values.date_range as [dayjs.Dayjs, dayjs.Dayjs] | null
+    const taxon = (values.taxon as string | undefined) ?? ''
+    const [kind, ...rest] = taxon.split(':')
+    const taxonValue = rest.join(':')
     onFiltersChange({
       project_id: values.project_id as number | undefined,
       collector_id: values.collector_id as number | undefined,
-      species_id: values.species_id as number | undefined,
+      species_id: kind === 'id' ? Number(taxonValue) : undefined,
+      genus: kind === 'genus' ? taxonValue : undefined,
+      family: kind === 'family' ? taxonValue : undefined,
       confidence: values.confidence as string | undefined,
       life_stage: values.life_stage as string | undefined,
       sex: values.sex as string | undefined,
@@ -45,6 +77,8 @@ export default function SpecimenFilters({ onFiltersChange }: Props) {
       project_id: undefined,
       collector_id: undefined,
       species_id: undefined,
+      genus: undefined,
+      family: undefined,
       confidence: undefined,
       life_stage: undefined,
       sex: undefined,
@@ -93,20 +127,18 @@ export default function SpecimenFilters({ onFiltersChange }: Props) {
           </Form.Item>
         </Col>
         <Col xs={12} sm={6} md={3}>
-          <Form.Item name="species_id" style={{ marginBottom: 0 }}>
+          <Form.Item name="taxon" style={{ marginBottom: 0 }}>
             <Select
-              placeholder="Species"
+              placeholder="Species / genus"
               allowClear
               showSearch
+              popupMatchSelectWidth={260}
               filterOption={(input, option) =>
                 String(option?.label ?? '')
                   .toLowerCase()
                   .includes(input.toLowerCase())
               }
-              options={species?.map((s) => ({
-                value: s.id,
-                label: s.scientific_name,
-              }))}
+              options={taxonOptions}
             />
           </Form.Item>
         </Col>

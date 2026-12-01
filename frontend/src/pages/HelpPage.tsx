@@ -323,11 +323,12 @@ export default function HelpPage() {
       sections: [
         {
           key: 'tips',
-          searchText: 'tips tube code open click search bar species collector storage location notes site dropdown project filtered excel LibreOffice dates bulk import CSV backup update quick shortcuts status preservation host organism additional projects',
+          searchText: 'tips tube code open click search bar species collector storage location notes site dropdown project filtered excel LibreOffice dates bulk import CSV backup update quick shortcuts status preservation host organism additional projects genus family sort matching count individuals most least',
           node: (
             <ul>
               <li>Click any tube code anywhere in the app to open its detail page.</li>
               <li>Use the search bar on the Tubes page to search by code, species, collector, storage location, or notes.</li>
+              <li>The species filter on the Tubes page can pick a whole genus or family (e.g. <em>Amblyomma (all)</em>), which includes its "sp." entries. Combined with Life Stage, Sex or Confidence, all of them must match the same species row — so <em>Amblyomma (all)</em> + Adult finds tubes holding adult Amblyomma, not tubes holding Amblyomma nymphs and some other adult. The <Text strong>Matching</Text> column shows how many such individuals each tube holds (a row with no count counts as 1); click its header to sort most to least.</li>
               <li>The site dropdown on the tube form is filtered to show only sites tagged to the selected project (plus untagged sites).</li>
               <li>Use the Status field to track a tube's lifecycle: Active → Depleted / Loaned / Vouchered / Destroyed.</li>
               <li>Tag tubes to additional projects when a specimen is relevant to more than one collection — it will appear in exports for all tagged projects.</li>

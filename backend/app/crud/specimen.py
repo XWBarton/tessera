@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import and_, or_
+from sqlalchemy import select as db_select
 from ..models.specimen import Specimen, specimen_additional_projects_table
 from ..models.specimen_species import SpecimenSpecies
 from ..models.specimen_host import SpecimenHost
@@ -10,11 +11,56 @@ from ..models.specimen_code_reservation import SpecimenCodeReservation
 from ..models.project import Project
 from ..models.site import Site
 from ..models.storage import StorageTray
+from ..models.species import Species
 from ..schemas.specimen import SpecimenCreate, SpecimenUpdate
 from typing import Optional, List, Tuple
 from datetime import date, datetime, timedelta, timezone
 
 RESERVATION_TTL_MINUTES = 20
+
+
+def _association_conditions(
+    species_id=None, genus=None, family=None, order_name=None,
+    confidence=None, life_stage=None, sex=None,
+):
+    """Conditions one specimen_species row must meet to match the species-level filters.
+
+    genus/family/order_name match every taxon in that group, including the
+    "<Genus> sp." entry for uncertain identifications.
+    """
+    conds = []
+    if species_id:
+        conds.append(SpecimenSpecies.species_id == species_id)
+    taxon_conds = []
+    if genus:
+        taxon_conds.append(func.lower(Species.genus) == genus.lower())
+    if family:
+        taxon_conds.append(func.lower(Species.family) == family.lower())
+    if order_name:
+        taxon_conds.append(func.lower(Species.order_name) == order_name.lower())
+    if taxon_conds:
+        conds.append(SpecimenSpecies.species_id.in_(
+            db_select(Species.id).where(and_(*taxon_conds))
+        ))
+    if confidence:
+        conds.append(SpecimenSpecies.confidence == confidence)
+    if life_stage:
+        conds.append(SpecimenSpecies.life_stage == life_stage)
+    if sex:
+        conds.append(SpecimenSpecies.sex == sex)
+    return conds
+
+
+def matching_count_expr(**filters):
+    """Correlated subquery: how many individuals in a tube match the species-level
+    filters (sum of specimen_count over matching rows; a row with no count counts as 1)."""
+    conds = _association_conditions(**filters)
+    return (
+        db_select(func.coalesce(func.sum(func.coalesce(SpecimenSpecies.specimen_count, 1)), 0))
+        .where(SpecimenSpecies.specimen_id == Specimen.id, *conds)
+        .correlate(Specimen)
+        .scalar_subquery()
+    )
 
 
 def _build_base_query(
@@ -29,6 +75,9 @@ def _build_base_query(
     date_from=None,
     date_to=None,
     search=None,
+    genus=None,
+    family=None,
+    order_name=None,
 ):
     query = db.query(Specimen).options(
         joinedload(Specimen.project),
@@ -58,15 +107,10 @@ def _build_base_query(
             )
         ).distinct()
     # All species-level filters must match the same association row
-    assoc_conds = []
-    if species_id:
-        assoc_conds.append(SpecimenSpecies.species_id == species_id)
-    if confidence:
-        assoc_conds.append(SpecimenSpecies.confidence == confidence)
-    if life_stage:
-        assoc_conds.append(SpecimenSpecies.life_stage == life_stage)
-    if sex:
-        assoc_conds.append(SpecimenSpecies.sex == sex)
+    assoc_conds = _association_conditions(
+        species_id=species_id, genus=genus, family=family, order_name=order_name,
+        confidence=confidence, life_stage=life_stage, sex=sex,
+    )
     if assoc_conds:
         query = query.filter(Specimen.species_associations.any(and_(*assoc_conds)))
     if date_from:
@@ -93,33 +137,64 @@ def get_specimens(
     date_from=None,
     date_to=None,
     search=None,
+    genus=None,
+    family=None,
+    order_name=None,
     sort_by="created_at",
     sort_dir="desc",
     skip: int = 0,
     limit: int = 50,
 ) -> Tuple[List[Specimen], int]:
+    """Returns (items, total). With sort_by="matching_count" tubes are ordered by how
+    many individuals match the species-level filters (all individuals if none are set)."""
+    assoc_filters = dict(
+        species_id=species_id, genus=genus, family=family, order_name=order_name,
+        confidence=confidence, life_stage=life_stage, sex=sex,
+    )
     query = _build_base_query(
         db,
         project_id=project_id,
         collector_id=collector_id,
-        species_id=species_id,
-        confidence=confidence,
-        life_stage=life_stage,
-        sex=sex,
         date_from=date_from,
         date_to=date_to,
         search=search,
+        **assoc_filters,
     )
     total = query.count()
 
-    sort_col = getattr(Specimen, sort_by, Specimen.created_at)
-    if sort_dir == "desc":
-        query = query.order_by(sort_col.desc())
+    if sort_by == "matching_count":
+        sort_col = matching_count_expr(**assoc_filters)
+    elif sort_by in SORTABLE_COLUMNS:
+        sort_col = getattr(Specimen, sort_by)
     else:
-        query = query.order_by(sort_col.asc())
+        sort_col = Specimen.created_at
+    if sort_dir == "desc":
+        query = query.order_by(sort_col.desc(), Specimen.specimen_code.asc())
+    else:
+        query = query.order_by(sort_col.asc(), Specimen.specimen_code.asc())
 
     items = query.offset(skip).limit(limit).all()
     return items, total
+
+
+def matching_counts(db: Session, specimen_ids: List[int], **assoc_filters) -> dict:
+    """{specimen_id: matching individual count} for a page of tubes."""
+    if not specimen_ids:
+        return {}
+    conds = _association_conditions(**assoc_filters)
+    rows = (
+        db.query(
+            SpecimenSpecies.specimen_id,
+            func.sum(func.coalesce(SpecimenSpecies.specimen_count, 1)),
+        )
+        .filter(SpecimenSpecies.specimen_id.in_(specimen_ids), *conds)
+        .group_by(SpecimenSpecies.specimen_id)
+        .all()
+    )
+    return {sid: int(n or 0) for sid, n in rows}
+
+
+SORTABLE_COLUMNS = {"created_at", "updated_at", "specimen_code", "collection_date", "sequence_number"}
 
 
 def get_specimen(db: Session, specimen_id: int) -> Optional[Specimen]:
@@ -462,9 +537,15 @@ def get_specimens_for_export(
     date_from=None,
     date_to=None,
     search=None,
+    genus=None,
+    family=None,
+    order_name=None,
 ) -> List[Specimen]:
     query = _build_base_query(
         db,
+        genus=genus,
+        family=family,
+        order_name=order_name,
         project_id=project_id,
         collector_id=collector_id,
         species_id=species_id,

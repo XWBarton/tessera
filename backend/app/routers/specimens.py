@@ -13,6 +13,7 @@ from ..dependencies import get_db, get_current_user, require_admin
 from ..crud.specimen import (
     get_specimen,
     get_specimens,
+    matching_counts,
     create_specimen,
     update_specimen,
     delete_specimen,
@@ -257,6 +258,9 @@ def list_specimens(
     project_id: Optional[int] = None,
     collector_id: Optional[int] = None,
     species_id: Optional[int] = None,
+    genus: Optional[str] = None,
+    family: Optional[str] = None,
+    order_name: Optional[str] = None,
     confidence: Optional[str] = None,
     life_stage: Optional[str] = None,
     sex: Optional[str] = None,
@@ -270,14 +274,14 @@ def list_specimens(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    assoc_filters = dict(
+        species_id=species_id, genus=genus, family=family, order_name=order_name,
+        confidence=confidence, life_stage=life_stage, sex=sex,
+    )
     items, total = get_specimens(
         db,
         project_id=project_id,
         collector_id=collector_id,
-        species_id=species_id,
-        confidence=confidence,
-        life_stage=life_stage,
-        sex=sex,
         date_from=date_from,
         date_to=date_to,
         search=search,
@@ -285,12 +289,16 @@ def list_specimens(
         sort_dir=sort_dir,
         skip=skip,
         limit=limit,
+        **assoc_filters,
     )
+    counts = matching_counts(db, [i.id for i in items], **assoc_filters)
     serialized = []
     for item in items:
         d = SpecimenDetail.model_validate(item).model_dump()
         if not _has_access(item.project, current_user):
             d = _mask_restricted_specimen(d)
+        else:
+            d["matching_count"] = counts.get(item.id, 0)
         serialized.append(d)
     return {"items": serialized, "total": total, "skip": skip, "limit": limit}
 
